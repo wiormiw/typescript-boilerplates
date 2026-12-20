@@ -1,9 +1,10 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+// A project generated for one runtime has no folder for the other.
 const sources = (directory: string) =>
-	readdirSync(directory, { recursive: true, encoding: 'utf8' })
+	(existsSync(directory) ? readdirSync(directory, { recursive: true, encoding: 'utf8' }) : [])
 		.filter((file) => file.endsWith('.ts'))
 		.map((file) => join(directory, file));
 // Covers `from 'x'`, `import('x')` and the bare `import 'x'`.
@@ -25,7 +26,7 @@ const allowed: Record<string, RegExp> = {
 	'packages/http/src':
 		/^(@starter\/core|@starter\/lib\/(result|metrics|tracing)|@opentelemetry\/api|hono(\/.+)?|hono-openapi|@scalar\/hono-api-reference|valibot|@valibot\/to-json-schema)$/,
 	'packages/auth/src': /^(@starter\/(core|postgres)|better-auth(\/.+)?|node:async_hooks)$/,
-	'packages/server/src': /^(@starter\/.+|node:timers\/promises|valibot)$/,
+	'packages/server/src': /^(@starter\/.+|@inferdi\/inferdi|node:timers\/promises|valibot)$/,
 };
 
 describe('architecture', () => {
@@ -43,6 +44,42 @@ describe('architecture', () => {
 	it('the domain does not know the application layer', () => {
 		const bad = sources('packages/core/src').filter(
 			(f) => f.includes('/domain/') && imports(f).some((i) => i.includes('application')),
+		);
+		expect(bad).toEqual([]);
+	});
+
+	// Conventions (README, "How the code is written"). They hold because these fail when one is broken.
+	const allSources = ['apps/node/src', 'apps/bun/src', ...Object.keys(allowed)].flatMap(sources);
+
+	it('classes live in packages/lib, apart from errors', () => {
+		const bad = allSources
+			.filter((file) => !file.startsWith('packages/lib/src'))
+			.flatMap((file) =>
+				[
+					...readFileSync(file, 'utf8').matchAll(
+						/^(?:export )?(?:abstract )?class (\w+)\b(?! extends \w*Error\b)/gm,
+					),
+				].map((m) => `${file}: class ${m[1]}`),
+			);
+		expect(bad).toEqual([]);
+	});
+
+	it('adapters are written as `export function name(deps): Port`', () => {
+		const adapters = [
+			'packages/postgres/src/modules',
+			'packages/redis/src',
+			'packages/system/src',
+			'packages/messaging/src',
+			'packages/auth/src',
+			'apps/node/src',
+			'apps/bun/src',
+		].flatMap(sources);
+		const bad = adapters.flatMap((file) =>
+			[
+				...readFileSync(file, 'utf8').matchAll(
+					/^export const (\w+) =\s*(?:async\s*)?(?:<[^>]*>)?\(/gm,
+				),
+			].map((m) => `${file}: ${m[1]}`),
 		);
 		expect(bad).toEqual([]);
 	});

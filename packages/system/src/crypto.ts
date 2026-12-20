@@ -76,11 +76,13 @@ const mac = (secret: string, at: number, body: string) =>
 	createHmac('sha256', secret).update(`${at}.${body}`).digest('hex');
 
 /** `t=<unix seconds>,v1=<hmac>`: the time is signed too, so an old delivery cannot be replayed. */
-export const sign = (
+export function sign(
 	secret: string,
 	body: string,
 	at = Math.floor(Temporal.Now.instant().epochMilliseconds / 1000),
-): string => `t=${at},v1=${mac(secret, at, body)}`;
+): string {
+	return `t=${at},v1=${mac(secret, at, body)}`;
+}
 
 export function verifySignature(
 	secret: string,

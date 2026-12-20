@@ -30,7 +30,9 @@ export function inTenant<T>(db: Database, scope: Scope, work: (tx: Tx) => Promis
 const TRANSIENT = new Set(['40001', '40P01']);
 
 /** True for a SQLSTATE that is safe to retry. How a driver reports its SQLSTATE is the runtime's business. */
-export const isTransientState = (state: unknown): boolean => TRANSIENT.has(String(state));
+export function isTransientState(state: unknown): boolean {
+	return TRANSIENT.has(String(state));
+}
 
 /** The first `field` found on the error or, since Drizzle wraps what a driver throws, on its causes. */
 export function sqlstateIn(error: unknown, field: string): unknown {
@@ -52,39 +54,41 @@ class Rollback extends Error {
 }
 
 /** `build` gives a module its view of the transaction. Deadlocks are retried, so `work` may run again. */
-export const unitOfWork = <T>(
+export function unitOfWork<T>(
 	db: Database,
 	isTransient: (error: unknown) => boolean,
 	build: (tx: Tx, scope: Scope) => T,
-): UnitOfWork<T> => ({
-	async run<V, E extends DomainError>(scope: Scope, work: (tx: T) => Promise<Result<V, E>>) {
-		const attempt = () =>
-			inTenant(db, scope, async (tx) => {
-				const result = await work(build(tx, scope));
-				if (!result.ok) throw new Rollback(result);
-				return result;
-			});
-		try {
-			return await retry(attempt, {
-				attempts: 3,
-				baseMs: 20,
-				capMs: 200,
-				isRetryable: isTransient,
-			});
-		} catch (error) {
-			if (error instanceof Rollback) return error.result as Result<V, E>;
-			throw error;
-		}
-	},
-});
+): UnitOfWork<T> {
+	return {
+		async run<V, E extends DomainError>(scope: Scope, work: (tx: T) => Promise<Result<V, E>>) {
+			const attempt = () =>
+				inTenant(db, scope, async (tx) => {
+					const result = await work(build(tx, scope));
+					if (!result.ok) throw new Rollback(result);
+					return result;
+				});
+			try {
+				return await retry(attempt, {
+					attempts: 3,
+					baseMs: 20,
+					capMs: 200,
+					isRetryable: isTransient,
+				});
+			} catch (error) {
+				if (error instanceof Rollback) return error.result as Result<V, E>;
+				throw error;
+			}
+		},
+	};
+}
 
-export const publisher =
-	(tx: Tx, { tenantId }: Scope): Publish =>
-	async (events) => {
+export function publisher(tx: Tx, { tenantId }: Scope): Publish {
+	return async (events) => {
 		if (events.length === 0) return;
 		const traceparent = currentTraceparent() ?? null;
 		await tx.insert(outbox).values(events.map((event) => ({ ...event, tenantId, traceparent })));
 	};
+}
 
 /** Inside the consumer's own transaction: true only the first time this message is seen. */
 export async function firstDelivery(
@@ -92,7 +96,7 @@ export async function firstDelivery(
 	consumer: string,
 	messageId: string,
 	{ tenantId }: Scope,
-) {
+): Promise<boolean> {
 	const rows = await tx
 		.insert(inbox)
 		.values({ consumer, messageId, tenantId })

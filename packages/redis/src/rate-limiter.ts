@@ -17,16 +17,24 @@ redis.call('PEXPIRE', KEYS[1], window_ms)
 return wait_ms`;
 
 /** Fails open: an outage of the limiter must not become an outage of the API. */
-export const rateLimiter = (redis: RedisClient, logger: Logger): RateLimiter => ({
-	async consume(key, { max, windowS }) {
-		try {
-			const waitMs = Number(
-				await redis.send('EVAL', [TOKEN_BUCKET, '1', `limit:${key}`, String(max), String(windowS)]),
-			);
-			return { allowed: waitMs === 0, retryAfterS: Math.ceil(waitMs / 1000) };
-		} catch (error) {
-			logger.warn({ err: error }, 'rate limit unavailable; request let through');
-			return { allowed: true, retryAfterS: 0 };
-		}
-	},
-});
+export function rateLimiter(redis: RedisClient, logger: Logger): RateLimiter {
+	return {
+		async consume(key, { max, windowS }) {
+			try {
+				const waitMs = Number(
+					await redis.send('EVAL', [
+						TOKEN_BUCKET,
+						'1',
+						`limit:${key}`,
+						String(max),
+						String(windowS),
+					]),
+				);
+				return { allowed: waitMs === 0, retryAfterS: Math.ceil(waitMs / 1000) };
+			} catch (error) {
+				logger.warn({ err: error }, 'rate limit unavailable; request let through');
+				return { allowed: true, retryAfterS: 0 };
+			}
+		},
+	};
+}

@@ -193,7 +193,7 @@ export async function scaffold(
 	const permissions = 'packages/core/src/kernel/permissions.ts';
 	await before(permissions, 'permissions', `'${path}:read',\n'${path}:write',`);
 	await before(permissions, 'member-permissions', `'${path}:read',\n'${path}:write',`);
-	const compose = 'packages/server/src/compose.ts';
+	const compose = 'packages/server/src/container.ts';
 	await before(compose, 'imports', `import { create${Names}Module } from '@starter/core';`);
 	await before(
 		compose,

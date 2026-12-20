@@ -32,9 +32,12 @@ export interface BillingTransaction {
 	readonly publish: Publish;
 }
 
+/** The tenant's invoices, newest period first. */
+export type InvoiceReader = (scope: Scope) => Promise<Invoice[]>;
+
 export interface BillingDeps {
 	readonly uow: UnitOfWork<BillingTransaction>;
-	readonly invoices: (scope: Scope) => Promise<Invoice[]>;
+	readonly invoices: InvoiceReader;
 	readonly newId: () => string;
 	readonly now: () => Temporal.Instant;
 	readonly instrumentation: Instrumentation;

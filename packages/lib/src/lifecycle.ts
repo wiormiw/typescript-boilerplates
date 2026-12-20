@@ -17,14 +17,6 @@ export interface HealthResult {
 }
 
 /** Something the container builds that may need starting, draining, health-checking and release. */
-/** What every connection-holding resource is built from: where, how long a health check may wait, and where it logs. */
-export interface ConnectionOptions {
-	url: string;
-	/** A health check that waits longer is already a failed one. */
-	checkTimeoutMs: number;
-	logger: Logger;
-}
-
 export interface Resource extends AsyncDisposable {
 	readonly name: string;
 	start?(signal: AbortSignal): Promise<void>;
@@ -95,28 +87,6 @@ export class Lifecycle {
 }
 
 /**
- * `value`, released by `release` when its owner disposes it. For things the container builds.
- * A value that is already disposable keeps its own disposal: this one runs it first, then
- * `release`. Disposal happens once; later calls return the first one's promise.
- */
-export function owned<T extends object>(
-	value: T,
-	release: () => Promise<void> | void,
-): T & AsyncDisposable {
-	const previous = (value as Partial<AsyncDisposable>)[Symbol.asyncDispose]?.bind(value);
-	let disposal: Promise<void> | undefined;
-	return Object.assign(value, {
-		[Symbol.asyncDispose]() {
-			disposal ??= (async () => {
-				await previous?.();
-				await release();
-			})();
-			return disposal;
-		},
-	});
-}
-
-/**
  * The one place process signals are handled. The first SIGTERM or SIGINT shuts down and exits 0;
  * a second, or the hard deadline, exits 1 at once. A crash shuts down and exits 1.
  */
@@ -164,47 +134,44 @@ export function handleSignals(options: SignalOptions): void {
 }
 
 /**
- * Resources in startup order. Drain and disposal run in reverse, so what was built last goes
- * first. Disposal keeps going past a failure (a consumer left running would be cut off when its
- * broker closes) and throws the failures afterwards, like `releaseAll` in akashic.
+ * The resources that have started, for the two things a DI container does not do: drain them before
+ * teardown, and health-check them. Releasing them is the container's job: it disposes what it built in
+ * reverse, and waits for one that is still starting.
  */
-export class ResourceStack implements AsyncDisposable {
-	#stack = new AsyncDisposableStack();
-	#resources: Resource[] = [];
-	#disposal: Promise<void> | undefined;
-	#closed = false;
+export class Resources {
+	#started: Resource[] = [];
 
-	/**
-	 * Starts the resource, then keeps it. One that fails to start is not kept, nor disposed. Await
-	 * adds in sequence: the order they complete in is the order they are disposed in.
-	 */
-	async add<R extends Resource>(resource: R, signal: AbortSignal): Promise<R> {
+	/** Starts the resource and keeps it. One that fails to start is released at once and not kept. */
+	async start<R extends Resource>(resource: R, signal: AbortSignal): Promise<R> {
 		signal.throwIfAborted();
-		if (this.#closed) throw new Error(`cannot add ${resource.name}: the stack is disposed`);
-		await resource.start?.(signal);
-		if (this.#closed) {
-			// Disposal began while it was starting and has already taken its snapshot.
-			await resource[Symbol.asyncDispose]();
-			throw new Error(`${resource.name} started after the stack was disposed`);
+		try {
+			await resource.start?.(signal);
+		} catch (error) {
+			// A half-open connection would otherwise leak; the start failure is the error that matters.
+			await Promise.resolve(resource[Symbol.asyncDispose]()).catch(() => {});
+			throw error;
 		}
-		this.#resources.push(resource);
+		this.#started.push(resource);
 		return resource;
 	}
 
+	/** Newest first, like teardown, and past a failure: one stuck drain must not keep the others running. */
 	async drainAll(signal: AbortSignal): Promise<void> {
 		const failures: unknown[] = [];
-		for (const resource of this.#resources.toReversed()) {
+		for (const resource of this.#started.toReversed()) {
 			try {
 				await resource.drain?.(signal);
 			} catch (error) {
 				failures.push(error);
 			}
 		}
-		throwFailures(failures, 'several could not be drained');
+		if (failures.length === 1) throw failures[0];
+		if (failures.length > 1) throw new AggregateError(failures, 'several could not be drained');
 	}
 
+	/** All at once. A throwing check is a failed one, with its message as the detail. */
 	async checkAll(signal: AbortSignal): Promise<Record<string, HealthResult>> {
-		const checked = this.#resources.filter((resource) => resource.check !== undefined);
+		const checked = this.#started.filter((resource) => resource.check !== undefined);
 		const results = await Promise.all(
 			checked.map(async (resource): Promise<HealthResult> => {
 				try {
@@ -218,32 +185,6 @@ export class ResourceStack implements AsyncDisposable {
 	}
 
 	names(): readonly string[] {
-		return this.#resources.map((resource) => resource.name);
+		return this.#started.map((resource) => resource.name);
 	}
-
-	[Symbol.asyncDispose](): Promise<void> {
-		this.#closed = true;
-		this.#disposal ??= this.#dispose();
-		return this.#disposal;
-	}
-
-	async #dispose(): Promise<void> {
-		const failures: unknown[] = [];
-		for (const resource of this.#resources) {
-			this.#stack.defer(async () => {
-				try {
-					await resource[Symbol.asyncDispose]();
-				} catch (error) {
-					failures.push(error);
-				}
-			});
-		}
-		await this.#stack.disposeAsync();
-		throwFailures(failures, 'several could not be released');
-	}
-}
-
-function throwFailures(failures: unknown[], message: string): void {
-	if (failures.length === 1) throw failures[0];
-	if (failures.length > 1) throw new AggregateError(failures, message);
 }

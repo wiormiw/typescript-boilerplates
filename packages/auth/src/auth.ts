@@ -46,8 +46,12 @@ export interface AuthService {
 	readonly accounts: Accounts;
 }
 
-/** Who a sign-up is for. Only our own code sets it, so the library's public sign-up endpoint stays closed. */
-const opening = new AsyncLocalStorage<{ tenantId: TenantId; role: Role }>();
+/**
+ * Who a sign-up is for, set only by `accounts.open` around its own call. AsyncLocalStorage carries it down that
+ * call's async chain and nowhere else, so a request that arrives meanwhile sees nothing. The hook below does not
+ * rely on that alone: it also refuses anything that came over HTTP, and an account for another address.
+ */
+const opening = new AsyncLocalStorage<{ tenantId: TenantId; role: Role; email: string }>();
 
 export function createAuth(options: AuthOptions): AuthService {
 	const { sendMail, tenantOfEmail } = options;
@@ -114,9 +118,11 @@ export function createAuth(options: AuthOptions): AuthService {
 		databaseHooks: {
 			user: {
 				create: {
-					before: async (user) => {
+					before: async (user, context) => {
 						const who = opening.getStore();
-						if (!who) throw new APIError('FORBIDDEN', { message: 'Sign-up is closed.' });
+						// `request` is set only when the call came in over HTTP; ours are direct calls.
+						if (!who || context?.request || who.email !== user.email.toLowerCase())
+							throw new APIError('FORBIDDEN', { message: 'Sign-up is closed.' });
 						return { data: { ...user, tenantId: who.tenantId, role: who.role } };
 					},
 				},
@@ -170,12 +176,14 @@ export function createAuth(options: AuthOptions): AuthService {
 		accounts: {
 			async open({ tenantId, role, email, password, signIn }) {
 				try {
-					const { headers, response } = await opening.run({ tenantId, role }, () =>
-						auth.api.signUpEmail({
-							// The part of the address before the @ stands in for a display name.
-							body: { email, password, name: email.split('@')[0]! },
-							returnHeaders: true,
-						}),
+					const { headers, response } = await opening.run(
+						{ tenantId, role, email: email.toLowerCase() },
+						() =>
+							auth.api.signUpEmail({
+								// The part of the address before the @ stands in for a display name.
+								body: { email, password, name: email.split('@')[0]! },
+								returnHeaders: true,
+							}),
 					);
 					const token = headers.get('set-auth-token') ?? undefined;
 					if (!signIn && response.token) {

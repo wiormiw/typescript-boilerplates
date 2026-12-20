@@ -1,11 +1,10 @@
-import type { AuditEntry, PageRequest, Scope } from '@starter/core';
+import type { AuditEntry, AuditReader } from '@starter/core';
 import { desc } from 'drizzle-orm';
 import { inTenant, type Database } from '../database.ts';
 import { auditLog } from '../schema/platform.ts';
 
-export const auditReader =
-	(db: Database) =>
-	({ page, pageSize }: PageRequest, scope: Scope) =>
+export function auditReader(db: Database): AuditReader {
+	return ({ page, pageSize }, scope) =>
 		inTenant(db, scope, async (tx): Promise<AuditEntry[]> => {
 			const rows = await tx
 				.select()
@@ -21,3 +20,4 @@ export const auditReader =
 				at,
 			}));
 		});
+}

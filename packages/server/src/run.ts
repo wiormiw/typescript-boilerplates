@@ -1,64 +1,22 @@
-import type { PasswordHasher } from '@starter/core';
-import { createApp, createLocales, type HttpDeps } from '@starter/http';
+import { createApp, createLocales } from '@starter/http';
 import { untilAborted } from '@starter/lib/abort';
-import { handleSignals, Lifecycle, ResourceStack, type Resource } from '@starter/lib/lifecycle';
-import { createLogger, type Logger } from '@starter/lib/log';
+import { handleSignals, Lifecycle, Resources } from '@starter/lib/lifecycle';
+import { createLogger } from '@starter/lib/log';
 import { runtimeMetrics } from '@starter/lib/runtime-metrics';
 import { startTelemetry } from '@starter/lib/telemetry';
-import { kafkaBroker, memoryBroker, rabbitBroker } from '@starter/messaging';
-import { workQueue, type Database } from '@starter/postgres';
-import type { RedisClient } from '@starter/redis';
-// <feature:notifications>
-import { redisRealtime } from '@starter/redis';
-// </feature>
-import { hybridCache } from '@starter/redis';
 import { readCatalogs } from '@starter/system';
 // <feature:billing>
 import { verifySignature } from '@starter/system';
 // </feature>
 import { setTimeout as sleep } from 'node:timers/promises';
 import { forwardedClient } from './client-ip.ts';
-import { compose } from './compose.ts';
-import { readConfig, type Config } from './config.ts';
-import { worker } from './worker.ts';
-
-export interface Server {
-	readonly port: number;
-	/** Resolves when in-flight requests have finished. `force` cuts them off. */
-	stop(force?: boolean): Promise<void>;
-}
-
-/** Everything a runtime has to supply. This interface is the whole difference between Node and Bun. */
-export interface Runtime {
-	database(
-		url: string,
-		config: Config,
-		logger: Logger,
-	): Resource & {
-		readonly db: Database;
-		/** Whether the driver's error means a rolled-back transaction that is safe to retry. */
-		readonly isTransient: (error: unknown) => boolean;
-	};
-	redis(url: string, logger: Logger): Resource & RedisClient;
-	readonly hasher: PasswordHasher;
-	// <feature:notifications>
-	readonly upgradeWebSocket: HttpDeps['upgradeWebSocket'];
-	// </feature>
-	readonly clientIp: HttpDeps['clientIp'];
-	newId(): string;
-	listen(app: ReturnType<typeof createApp>, port: number): Promise<Server>;
-}
+import { readConfig } from './config.ts';
+import { serverContainer } from './container.ts';
+import type { RuntimeModule, Server } from './runtime.ts';
 
 /** Start in order, serve, and on a signal drain and release in reverse. The same for every runtime. */
-/** RabbitMQ, Kafka, or none, which handles events inside this process. */
-function chooseBroker(config: Config, logger: Logger) {
-	if (config.AMQP_URL) return rabbitBroker(config.AMQP_URL, logger);
-	if (config.KAFKA_BROKERS.length > 0) return kafkaBroker(config.KAFKA_BROKERS, logger);
-	return memoryBroker();
-}
-
 export async function run(
-	runtime: Runtime,
+	runtime: RuntimeModule,
 	env: Record<string, string | undefined>,
 ): Promise<void> {
 	const config = readConfig(env);
@@ -78,11 +36,14 @@ export async function run(
 		otelLogger: telemetry.logger,
 	});
 	const lifecycle = new Lifecycle(logger);
-	const resources = new ResourceStack();
+	const resources = new Resources();
 	// <feature:notifications>
 	const closing = new AbortController();
 	// </feature>
 	const metrics = runtimeMetrics();
+	const startup = lifecycle.linkedSignal(config.STARTUP_TIMEOUT_MS);
+	// Building it builds nothing yet: pieces are made when first asked for, below.
+	const container = serverContainer({ config, logger, resources, startup }, runtime);
 	let server: Server | undefined;
 
 	handleSignals({
@@ -103,58 +64,18 @@ export async function run(
 			}
 			await resources.drainAll(AbortSignal.timeout(config.DRAIN_TIMEOUT_MS));
 			lifecycle.abort(reason);
-			await resources[Symbol.asyncDispose]();
+			// Releases everything it built, newest first, and waits for anything still starting.
+			await container.dispose();
 			lifecycle.markStopped();
 			metrics[Symbol.dispose]();
 			await telemetry[Symbol.asyncDispose]();
 		},
 	});
 
-	const startup = lifecycle.linkedSignal(config.STARTUP_TIMEOUT_MS);
-	const database = await resources.add(
-		runtime.database(config.DATABASE_URL, config, logger),
-		startup,
-	);
-	const workerDatabase = await resources.add(
-		{ ...runtime.database(config.DATABASE_WORKER_URL, config, logger), name: 'worker-database' },
-		startup,
-	);
-	const redis = await resources.add(runtime.redis(config.REDIS_URL, logger), startup);
-	const broker = await resources.add(chooseBroker(config, logger), startup);
-	const cache = await hybridCache(redis, logger, {
-		ttlS: config.CACHE_TTL_S,
-		maxLocal: 1000,
-		maxStaleS: config.CACHE_MAX_STALE_S,
-	});
-	// <feature:notifications>
-	const realtime = await redisRealtime(redis, logger);
-	// </feature>
-
-	const { modules, ...http } = compose({
-		config,
-		db: database.db,
-		isTransient: database.isTransient,
-		redis,
-		cache,
-		// <feature:notifications>
-		realtime,
-		// </feature>
-		logger,
-		newId: runtime.newId,
-		hasher: runtime.hasher,
-	});
-	if (config.ROLE !== 'api') {
-		await resources.add(
-			worker({
-				queue: workQueue(workerDatabase.db),
-				broker,
-				modules,
-				logger,
-				intervalMs: config.WORKER_INTERVAL_MS,
-			}),
-			startup,
-		);
-	}
+	// Asking for a piece builds it and whatever it needs, so the API's dependencies start here.
+	const modules = await container.getAsync('modules');
+	if (config.ROLE !== 'api') await container.getAsync('worker');
+	const auth = await container.getAsync('auth');
 
 	const ready = async () => {
 		if (!lifecycle.isReady()) return false;
@@ -166,18 +87,22 @@ export async function run(
 	const rule = (max: number) => ({ max, windowS: config.RATE_LIMIT_WINDOW_S });
 	const app = createApp({
 		locales,
-		...http,
 		modules,
 		logger,
 		ready,
+		authenticate: auth.authenticate,
+		authHandler: auth.handler,
+		digest: container.get('vault').digest,
+		limiter: await container.getAsync('limiter'),
+		idempotency: await container.getAsync('idempotency'),
 		// <feature:notifications>
-		realtime,
+		realtime: await container.getAsync('realtime'),
 		closing: closing.signal,
-		upgradeWebSocket: runtime.upgradeWebSocket,
+		upgradeWebSocket: container.get('upgradeWebSocket'),
 		// </feature>
 		clientIp: (c) =>
 			forwardedClient(c.req.header('x-forwarded-for'), config.TRUSTED_PROXY_HOPS) ??
-			runtime.clientIp(c),
+			container.get('clientIp')(c),
 		// <feature:billing>
 		verifyPayment: (body, signature) =>
 			verifySignature(config.PAYMENT_WEBHOOK_SECRET, body, signature),
@@ -190,7 +115,7 @@ export async function run(
 			docs: config.API_DOCS,
 		},
 	});
-	server = await runtime.listen(app, config.PORT);
+	server = await container.get('listen')(app, config.PORT);
 	lifecycle.markReady();
 	logger.info({ port: server.port }, 'listening');
 }

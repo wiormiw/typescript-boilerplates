@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, test, vi } from 'vitest';
-import { Lifecycle, handleSignals, owned } from '@starter/lib/lifecycle';
+import { Lifecycle, handleSignals } from '@starter/lib/lifecycle';
 import { silentLogger } from '@starter/lib/log';
 import { captureLogger } from '@starter/lib/testing';
 
@@ -63,13 +63,6 @@ describe('lifecycle', () => {
 		life.abort('done');
 		expect(linked.aborted).toBe(true);
 	});
-
-	test('owned values release when disposed', async () => {
-		const release = vi.fn(async () => {});
-		const value = owned({ name: 'pool' }, release);
-		await value[Symbol.asyncDispose]();
-		expect(release).toHaveBeenCalledTimes(1);
-	});
 });
 
 describe('handleSignals', () => {
@@ -95,23 +88,5 @@ describe('handleSignals', () => {
 		finish();
 		await sleep(0);
 		expect(exits).toEqual([1, 0]);
-	});
-});
-
-describe('owned', () => {
-	test('wrapping an already-owned value releases the inner first, then the outer', async () => {
-		const order: string[] = [];
-		const inner = owned({}, () => void order.push('inner'));
-		const outer = owned(inner, () => void order.push('outer'));
-		await outer[Symbol.asyncDispose]();
-		expect(order).toEqual(['inner', 'outer']);
-	});
-
-	test('disposing twice releases once', async () => {
-		let released = 0;
-		const value = owned({}, () => void released++);
-		await Promise.all([value[Symbol.asyncDispose](), value[Symbol.asyncDispose]()]);
-		await value[Symbol.asyncDispose]();
-		expect(released).toBe(1);
 	});
 });

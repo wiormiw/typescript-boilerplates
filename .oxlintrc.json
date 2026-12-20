@@ -1,0 +1,19 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"overrides": [
+		{
+			"files": [
+				"packages/postgres/src/*.ts",
+				"packages/postgres/src/modules/**/*.ts",
+				"packages/redis/src/**/*.ts",
+				"packages/system/src/**/*.ts",
+				"packages/messaging/src/**/*.ts",
+				"packages/auth/src/**/*.ts",
+				"apps/*/src/**/*.ts"
+			],
+			"rules": {
+				"typescript/explicit-module-boundary-types": "error"
+			}
+		}
+	]
+}

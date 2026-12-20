@@ -20,4 +20,4 @@ export { todoListReader, todoTransaction } from './modules/todos.ts';
 // <feature:webhooks>
 export { webhookStore } from './modules/webhooks.ts';
 // </feature>
-export { MAX_ATTEMPTS, workQueue, type ClaimedJob } from './queue.ts';
+export { MAX_ATTEMPTS, workQueue, type ClaimedJob, type WorkQueue } from './queue.ts';

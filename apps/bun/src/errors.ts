@@ -1,5 +1,6 @@
 import { isTransientState, sqlstateIn } from '@starter/postgres';
 
 /** Bun.SQL reports the SQLSTATE as `errno`. */
-export const isTransient = (error: unknown): boolean =>
-	isTransientState(sqlstateIn(error, 'errno'));
+export function isTransient(error: unknown): boolean {
+	return isTransientState(sqlstateIn(error, 'errno'));
+}

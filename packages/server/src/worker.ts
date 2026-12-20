@@ -2,18 +2,32 @@ import type { Broker } from '@starter/core';
 import type { Resource } from '@starter/lib/lifecycle';
 import type { Logger } from '@starter/lib/log';
 import { consumed } from '@starter/lib/tracing';
-import type { workQueue } from '@starter/postgres';
+import type { WorkQueue } from '@starter/postgres';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { SEND_MAIL, type Message, type Scope } from '@starter/core';
+import { SEND_MAIL, type MailModule, type Message, type Scope } from '@starter/core';
+// <feature:notifications>
+import type { NotificationsModule } from '@starter/core';
+// </feature>
+// <feature:webhooks>
+import type { WebhooksModule } from '@starter/core';
+// </feature>
 // <feature:webhooks>
 import { DELIVER } from '@starter/core';
 // </feature>
-import type { Composition } from './compose.ts';
 
 export interface WorkerOptions {
-	readonly queue: ReturnType<typeof workQueue>;
+	readonly queue: WorkQueue;
 	readonly broker: Broker;
-	readonly modules: Composition['modules'];
+	/** Only the modules that handle jobs or consume events. */
+	readonly modules: {
+		readonly mail: MailModule;
+		// <feature:notifications>
+		readonly notifications: NotificationsModule;
+		// </feature>
+		// <feature:webhooks>
+		readonly webhooks: WebhooksModule;
+		// </feature>
+	};
 	readonly logger: Logger;
 	readonly intervalMs: number;
 }

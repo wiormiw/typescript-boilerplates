@@ -6,6 +6,7 @@
 		".": "./src/index.ts"
 	},
 	"dependencies": {
+		"@inferdi/inferdi": "7.0.1",
 		"@opentelemetry/api": "~1.10.0",
 		"@starter/auth": "workspace:*",
 		"@starter/core": "workspace:*",

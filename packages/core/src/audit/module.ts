@@ -11,13 +11,13 @@ export interface AuditEntry {
 	readonly at: Temporal.Instant;
 }
 
+/** Reads one page of the tenant's audit log, newest first. */
+export type AuditReader = (request: PageRequest, scope: Scope) => Promise<AuditEntry[]>;
+
 export type AuditModule = ReturnType<typeof createAuditModule>;
 
 /** The database writes the trail itself (triggers), so no use case can forget to. This only reads it. */
-export function createAuditModule(deps: {
-	read: (request: PageRequest, scope: Scope) => Promise<AuditEntry[]>;
-	instrumentation: Instrumentation;
-}) {
+export function createAuditModule(deps: { read: AuditReader; instrumentation: Instrumentation }) {
 	const { guarded } = operations('audit', deps.instrumentation);
 	const list: UseCase<PageRequest, AuditEntry[]> = async (request, context) =>
 		ok(await deps.read(request, context));

@@ -13,7 +13,18 @@ export interface ClaimedJob extends Job, Scope {
 	readonly attempts: number;
 }
 
-export function workQueue(db: Database) {
+/** The worker's side of the outbox and the job table. */
+export interface WorkQueue {
+	/** Publishes up to `batch` waiting events, in order, and marks them sent. Answers how many. */
+	relay(publish: (message: Message) => Promise<void>, batch?: number): Promise<number>;
+	/** Leases up to `batch` due jobs. */
+	claim(batch?: number): Promise<ClaimedJob[]>;
+	done(id: string): Promise<void>;
+	failed(job: ClaimedJob, error: unknown): Promise<void>;
+	purge(): Promise<void>;
+}
+
+export function workQueue(db: Database): WorkQueue {
 	return {
 		/**
 		 * Publishes waiting events and marks them sent. A crash between the two sends one again, which

@@ -1,11 +1,13 @@
 # Modular backend: one core, two runtimes
 
-A multi-tenant SaaS backend that runs on **Node 26** and **Bun 1.5**. Only `apps/*/src/main.ts` know which.
+A multi-tenant SaaS backend that runs on **Node 26** and **Bun 1.5**. Only `apps/*` know which: each registers its runtime parts
+(driver, hashing, WebSocket, listening) into the shared [InferDI](https://inferdi.com) container, and a missing or
+mistyped part is a compile error.
 
 ```
 apps/node, apps/bun        what a runtime supplies: database, Redis, hashing, listening
         |
-packages/server            composition root, lifecycle, worker
+packages/server            composition root (an InferDI container), lifecycle, worker
         |
 packages/http        Hono, auth, middleware, route table, SSE, WebSocket
 packages/postgres    Drizzle, row-level security, outbox, inbox, job queue
@@ -35,34 +37,35 @@ API description: `GET /openapi.json`, browsable at `GET /docs`. The sign-in endp
 **Lost in the files? Start at [docs/map.md](docs/map.md).** Signing in, 2FA, one-time codes, Google, and OAuth2 vs OIDC in plain words: [docs/auth.md](docs/auth.md). How several instances behave (cache, realtime, broker): [docs/several-pods.md](docs/several-pods.md).
 
 <!-- <feature:todos> -->
+
 How a request travels, with real traces: [docs/follow-a-request.md](docs/follow-a-request.md).
 <!-- </feature> -->
 
 ## Where each concept lives
 
-| Concept | Place |
-|---|---|
-| Aggregate, value object, domain event | `core/src/todos/domain`, `core/src/billing/money.ts` |
-| Domain event vs integration event | `toIntegrationEvent` in `core/src/todos/application/commands.ts`: one is internal, one is a versioned contract |
-| CQRS | `todos/application/{commands,queries}.ts`, separate write and read ports |
-| Behaviour pipeline without a mediator library | `core/src/kernel/use-case.ts` |
-| Middleware order | `http/src/app.ts` |
-| Multitenancy | row-level security in `postgres/migrations/001_platform.sql`, `inTenant` |
-| Authentication, 2FA, one-time codes, Google | `packages/auth` (better-auth), `core/src/identity` (tenants, roles); see `docs/auth.md` |
-| Authorization | `core/src/kernel/permissions.ts`, `authorized` |
-| Outbox, inbox, jobs | `postgres/src/{database,queue}.ts`, `server/src/worker.ts` |
-| Message broker: RabbitMQ, Kafka or in-process; retry, then dead letter | `messaging/src`; chosen by `AMQP_URL` or `KAFKA_BROKERS`, contract in `messaging/test/broker.test.ts` |
-| Idempotency | `idempotent` in `http/src/middleware/idempotent.ts` |
-| Caching and request coalescing | `redis/src` (`hybridCache`), `todos/application/caching.ts` |
-| Feature flags | `core/src/flags` |
-| Audit (the EF interceptor's job) | database triggers |
-| Webhooks, both directions | `core/src/webhooks`, `system/src/webhook-sender.ts`, `/hooks/payments` |
-| Files | `core/src/files` |
-| SSE, WebSocket | `/stream/notifications`, `/ws` (send the token as the first message) |
-| Localization | messages in `locales/<language>.json`, looked up by `http/src/i18n.ts` (add a language by adding a file) |
-| Resilience | `lib` retry and circuit breaker, deadlines, fail-open cache and limiter |
-| Telemetry | `lib/src/{telemetry,tracing,runtime-metrics}.ts` |
-| CORS, HSTS, body limits | `http/src/app.ts` |
+| Concept                                                                | Place                                                                                                          |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Aggregate, value object, domain event                                  | `core/src/todos/domain`, `core/src/billing/money.ts`                                                           |
+| Domain event vs integration event                                      | `toIntegrationEvent` in `core/src/todos/application/commands.ts`: one is internal, one is a versioned contract |
+| CQRS                                                                   | `todos/application/{commands,queries}.ts`, separate write and read ports                                       |
+| Behaviour pipeline without a mediator library                          | `core/src/kernel/use-case.ts`                                                                                  |
+| Middleware order                                                       | `http/src/app.ts`                                                                                              |
+| Multitenancy                                                           | row-level security in `postgres/migrations/001_platform.sql`, `inTenant`                                       |
+| Authentication, 2FA, one-time codes, Google                            | `packages/auth` (better-auth), `core/src/identity` (tenants, roles); see `docs/auth.md`                        |
+| Authorization                                                          | `core/src/kernel/permissions.ts`, `authorized`                                                                 |
+| Outbox, inbox, jobs                                                    | `postgres/src/{database,queue}.ts`, `server/src/worker.ts`                                                     |
+| Message broker: RabbitMQ, Kafka or in-process; retry, then dead letter | `messaging/src`; chosen by `AMQP_URL` or `KAFKA_BROKERS`, contract in `messaging/test/broker.test.ts`          |
+| Idempotency                                                            | `idempotent` in `http/src/middleware/idempotent.ts`                                                            |
+| Caching and request coalescing                                         | `redis/src` (`hybridCache`), `todos/application/caching.ts`                                                    |
+| Feature flags                                                          | `core/src/flags`                                                                                               |
+| Audit (the EF interceptor's job)                                       | database triggers                                                                                              |
+| Webhooks, both directions                                              | `core/src/webhooks`, `system/src/webhook-sender.ts`, `/hooks/payments`                                         |
+| Files                                                                  | `core/src/files`                                                                                               |
+| SSE, WebSocket                                                         | `/stream/notifications`, `/ws` (send the token as the first message)                                           |
+| Localization                                                           | messages in `locales/<language>.json`, looked up by `http/src/i18n.ts` (add a language by adding a file)       |
+| Resilience                                                             | `lib` retry and circuit breaker, deadlines, fail-open cache and limiter                                        |
+| Telemetry                                                              | `lib/src/{telemetry,tracing,runtime-metrics}.ts`                                                               |
+| CORS, HSTS, body limits                                                | `http/src/app.ts`                                                                                              |
 
 ## CLI
 
@@ -95,9 +98,31 @@ How removal works: a feature owns some files (`tools/cli/features.ts`) and tags 
 When you write a feature by hand, follow the same pattern. A project made without a feature still
 has this table; skip the rows that are not there.
 
+## How the code is written
+
+One pattern, everywhere. The starred rules fail the build when broken (`pnpm lint`, `tests/architecture.test.ts`).
+
+- **A port is a type in `core`** saying what a use case needs: `Cache`, `Mailer`, `WebhookStore`, `AuditReader`.
+  It belongs to whoever uses it, never to whoever implements it.
+- **An adapter is a function that returns a port**, written `export function name(deps): Port`. ★ Its private
+  state lives in the closure, so there is no `this` to lose when a method is passed as a callback, and a test
+  fake is a plain object. TypeScript checks the shape of what it returns, so nothing `extends` anything:
+  `openPostgres` returns a `DatabaseResource`, which is a `Resource`, because it has `start`, `check` and
+  `[Symbol.asyncDispose]`.
+- **Exported functions in adapter code name their types** (`explicit-module-boundary-types`). ★
+- **A class is for a small stateful building block in `packages/lib`** (`CircuitBreaker`, `Singleflight`,
+  `Lifecycle`, `Resources`), or an `Error` subclass, which needs `instanceof`. Nowhere else. ★
+- **An arrow is for a value whose type says what it is**: a use-case handler declared `UseCase<…>`, a middleware,
+  a decorator, a runtime module declared `RuntimeModule`, or a callback.
+- **Wiring happens in one place**, `packages/server/src/container.ts`, as an InferDI graph. A runtime plugs in
+  as a typed module (`packages/server/src/runtime.ts`), so a missing part is a compile error in its `main.ts`.
+- **Resources** are built by the container, which releases them newest first. `Resources` starts them under the
+  startup deadline, drains them before release, and runs the readiness checks.
+
 ## Before production
 
 Not built:
+
 - Email: no address verification, password reset or invitation. There is no mailer.
 - Social login, API keys, removing a member or changing a role.
 - Kafka. S3 storage (files are on the local disk, so one instance only). File deletion.
@@ -105,6 +130,7 @@ Not built:
 - Alerts, database backups, load testing.
 
 Built, with limits you should know:
+
 - The anonymous rate limit uses the socket address. **Behind a proxy or load balancer set
   `TRUSTED_PROXY_HOPS`** (how many proxies append to `X-Forwarded-For`), or every client shares one bucket.
 - A session is checked in the database on every request, so signing out or a changed role applies at once.
