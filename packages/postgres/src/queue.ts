@@ -28,6 +28,7 @@ export function workQueue(db: Database) {
 					.orderBy(asc(outbox.id))
 					.limit(batch)
 					.for('update', { skipLocked: true });
+				// In order, one at a time: a consumer may rely on the order events were written in.
 				for (const row of rows) {
 					await publish({
 						id: row.id,
@@ -36,11 +37,19 @@ export function workQueue(db: Database) {
 						payload: row.payload as Record<string, unknown>,
 						traceparent: row.traceparent ?? undefined,
 					});
+				}
+				// One statement for the batch instead of one per event. A failed publish above sends the whole
+				// batch again, which the consumers' inbox absorbs.
+				if (rows.length > 0)
 					await tx
 						.update(outbox)
 						.set({ processedAt: sql`now()` })
-						.where(eq(outbox.id, row.id));
-				}
+						.where(
+							inArray(
+								outbox.id,
+								rows.map((row) => row.id),
+							),
+						);
 				return rows.length;
 			}),
 		/** Leases due jobs by moving `run_at` forward, so a crashed worker's jobs come back by themselves. */

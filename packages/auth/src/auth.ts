@@ -34,6 +34,8 @@ export interface AuthOptions {
 	readonly tenantOfEmail: (email: string) => Promise<TenantId | undefined>;
 	/** Google sign-in is offered only when both are set. */
 	readonly google?: { readonly clientId: string; readonly clientSecret: string } | undefined;
+	/** Serves the library's own reference at `/auth/reference`. */
+	readonly docs: boolean;
 }
 
 export interface AuthService {
@@ -145,7 +147,7 @@ export function createAuth(options: AuthOptions): AuthService {
 					);
 				},
 			}),
-			openAPI(),
+			...(options.docs ? [openAPI()] : []),
 		],
 	});
 

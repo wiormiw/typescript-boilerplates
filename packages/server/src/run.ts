@@ -187,6 +187,7 @@ export async function run(
 			requestTimeoutMs: config.REQUEST_TIMEOUT_MS,
 			rate: rule(config.RATE_LIMIT_MAX),
 			anonymousRate: rule(config.AUTH_RATE_LIMIT_MAX),
+			docs: config.API_DOCS,
 		},
 	});
 	server = await runtime.listen(app, config.PORT);

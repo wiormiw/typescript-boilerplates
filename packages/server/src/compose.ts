@@ -93,6 +93,7 @@ export function compose(options: ComposeOptions) {
 		newId,
 		sessionTtlS: config.AUTH_SESSION_TTL_S,
 		requireEmailVerification: config.AUTH_REQUIRE_EMAIL_VERIFICATION,
+		docs: config.API_DOCS,
 		sendMail: mail.send,
 		tenantOfEmail: async (email) => (await identityStore.findByEmail(email))?.tenantId,
 		google:

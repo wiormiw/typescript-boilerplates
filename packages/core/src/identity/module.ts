@@ -50,15 +50,15 @@ export function createIdentityModule({ store, accounts, newId, instrumentation }
 		if (await store.findByEmail(input.email)) return err(conflict('identity.email_taken'));
 		const tenantId = newId() as TenantId;
 		await store.createTenant(tenantId, input.tenantName);
-		const opened = await accounts.open({
-			tenantId,
-			role: 'owner',
-			email: input.email,
-			password: input.password,
-			signIn: true,
-		});
+		// Two writes the auth library keeps apart, so a failed second one undoes the first by hand.
+		// shortcut: a crash between them still leaves an empty tenant, which is harmless; sweep them if it matters.
+		const opened = await accounts
+			.open({ tenantId, role: 'owner', email: input.email, password: input.password, signIn: true })
+			.catch(async (error: unknown) => {
+				await store.removeTenant(tenantId);
+				throw error;
+			});
 		if (!opened) {
-			// shortcut: two writes in two systems. A crash between them leaves an empty tenant, which is harmless.
 			await store.removeTenant(tenantId);
 			return err(conflict('identity.email_taken'));
 		}

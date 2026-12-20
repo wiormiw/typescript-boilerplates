@@ -11,11 +11,14 @@ const CHANNEL = 'realtime';
 export async function redisRealtime(redis: RedisClient, logger: Logger): Promise<Realtime> {
 	const listeners = new Map<string, Set<(data: string) => void>>();
 	await redis.subscribe(CHANNEL, (message) => {
-		const { userId, data, traceparent } = JSON.parse(message) as {
-			userId: string;
-			data: object;
-			traceparent?: string;
-		};
+		let parsed: { userId: string; data: object; traceparent?: string };
+		try {
+			parsed = JSON.parse(message);
+		} catch (error) {
+			// A throw here would escape the Redis client's callback and take the process down.
+			return logger.warn({ err: error }, 'realtime message ignored');
+		}
+		const { userId, data, traceparent } = parsed;
 		const here = listeners.get(userId);
 		// Every pod hears every message; only the pod holding this user's connection has work and a span.
 		if (!here || here.size === 0) return;

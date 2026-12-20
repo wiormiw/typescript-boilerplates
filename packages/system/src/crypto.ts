@@ -79,7 +79,7 @@ const mac = (secret: string, at: number, body: string) =>
 export const sign = (
 	secret: string,
 	body: string,
-	at = (Temporal.Now.instant().epochMilliseconds / 1000) | 0,
+	at = Math.floor(Temporal.Now.instant().epochMilliseconds / 1000),
 ): string => `t=${at},v1=${mac(secret, at, body)}`;
 
 export function verifySignature(

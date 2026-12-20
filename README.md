@@ -30,7 +30,7 @@ pnpm obs:up          # Grafana on http://127.0.0.1:4730
 pnpm kafka:up        # optional: Kafka on 127.0.0.1:4792; set KAFKA_BROKERS instead of AMQP_URL
 ```
 
-API description: `GET /openapi.json`, browsable at `GET /docs`. The sign-in endpoints (better-auth) are at `GET /auth/reference`.
+API description: `GET /openapi.json`, browsable at `GET /docs`. The sign-in endpoints (better-auth) are at `GET /auth/reference`. All three are served only with `API_DOCS=true`.
 
 **Lost in the files? Start at [docs/map.md](docs/map.md).** Signing in, 2FA, one-time codes, Google, and OAuth2 vs OIDC in plain words: [docs/auth.md](docs/auth.md). How several instances behave (cache, realtime, broker): [docs/several-pods.md](docs/several-pods.md).
 
@@ -110,7 +110,6 @@ Built, with limits you should know:
 - A session is checked in the database on every request, so signing out or a changed role applies at once.
 - Accounts are looked up before a tenant is known, so `users` and the auth library's tables have no row-level security.
 - SSE and WebSocket connections are not rate limited.
-- The webhook SSRF guard does not stop DNS rebinding.
 - The broker does not reconnect: readiness fails and the orchestrator must restart the process.
 - On Kafka, a consumer that has never run starts at the oldest retained event, so a newly added consumer replays history (seven days by default). RabbitMQ's new queue starts empty.
 - `TEST_BROKER=kafka KAFKA_BROKERS=127.0.0.1:4792 pnpm test` runs the whole suite on Kafka. Without `KAFKA_BROKERS` the Kafka contract tests are skipped.

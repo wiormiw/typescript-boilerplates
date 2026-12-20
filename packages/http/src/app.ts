@@ -118,6 +118,8 @@ export interface HttpDeps {
 		readonly requestTimeoutMs: number;
 		readonly rate: RateRule;
 		readonly anonymousRate: RateRule;
+		/** Serve the OpenAPI document and its page. */
+		readonly docs: boolean;
 	};
 }
 
@@ -200,9 +202,11 @@ export function createApp(deps: HttpDeps) {
 
 	mount(app, routes);
 	authEndpoints(app, { handler: deps.authHandler, limiter: deps.limiter, digest: deps.digest });
-	// shortcut: both are public, and the page loads its script from a CDN; gate them or self-host for production.
-	app.get('/openapi.json', openApiSpec(app));
-	app.get('/docs', Scalar({ url: '/openapi.json' }));
+	if (deps.options.docs) {
+		// shortcut: the page loads its script from a CDN; self-host it if the docs are served where that is not allowed.
+		app.get('/openapi.json', openApiSpec(app));
+		app.get('/docs', Scalar({ url: '/openapi.json' }));
+	}
 	// <feature:files>
 	fileRoutes(app, deps.modules.files, gate);
 	// </feature>

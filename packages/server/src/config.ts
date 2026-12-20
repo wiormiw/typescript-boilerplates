@@ -20,6 +20,8 @@ const Env = v.object({
 	AUTH_SESSION_TTL_S: int({ min: 60, default: 604800 }),
 	/** On: nobody signs in before following the link mailed to them. Turn it on once mail is real. */
 	AUTH_REQUIRE_EMAIL_VERIFICATION: bool(false),
+	/** Serves `/openapi.json`, `/docs` and `/auth/reference`. Off unless asked for: they map the whole API. */
+	API_DOCS: bool(false),
 	/** Both set turns on Google sign-in. */
 	GOOGLE_CLIENT_ID: v.optional(v.string()),
 	GOOGLE_CLIENT_SECRET: v.optional(v.string()),

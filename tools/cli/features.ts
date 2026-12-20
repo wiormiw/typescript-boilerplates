@@ -26,6 +26,7 @@ export const FEATURES = {
 			'packages/postgres/src/schema/notifications.ts',
 			'packages/redis/src/realtime.ts',
 			'tests/e2e/notifications.test.ts',
+			'packages/http/test/live-streams.test.ts',
 			'tests/e2e/todos-notifications.test.ts',
 		],
 	},
@@ -36,6 +37,7 @@ export const FEATURES = {
 			'packages/postgres/src/modules/webhooks.ts',
 			'packages/postgres/migrations/030_webhooks.sql',
 			'packages/system/src/webhook-sender.ts',
+			'packages/system/test/webhook-sender.test.ts',
 			'packages/http/src/modules/webhooks.ts',
 			'packages/postgres/src/schema/webhooks.ts',
 			'tests/e2e/webhooks.test.ts',
@@ -52,6 +54,7 @@ export const FEATURES = {
 			'packages/http/src/modules/files.ts',
 			'packages/postgres/src/schema/files.ts',
 			'tests/e2e/files.test.ts',
+			'packages/core/test/files.test.ts',
 		],
 	},
 	billing: {
