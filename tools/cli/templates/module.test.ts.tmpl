@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { create{{Names}}Module, type RequestContext } from '../src/index.ts';
+
+const module_ = create{{Names}}Module({
+	store: {
+		add: async () => {},
+		find: async () => undefined,
+		page: async () => [],
+		update: async () => false,
+		remove: async () => false,
+	},
+	newId: () => crypto.randomUUID(),
+	instrumentation: { logger: { info() {}, warn() {}, error() {} }, span: (_, work) => work() },
+});
+const context = { tenantId: crypto.randomUUID(), userId: crypto.randomUUID(), role: 'member' } as unknown as RequestContext;
+
+describe('{{names}}', () => {
+	it('accepts valid input', async () => {
+		expect(await module_.create({{sample}}, context)).toMatchObject({ ok: true });
+	});
+
+	it('refuses unknown properties', async () => {
+		expect(await module_.create(Object.assign({{sample}}, { ownerId: 'x' }), context)).toMatchObject({ error: { kind: 'invalid' } });
+	});
+
+	it('reports a missing {{name}}', async () => {
+		expect(await module_.get({ {{name}}Id: crypto.randomUUID() }, context)).toMatchObject({ error: { kind: 'not_found' } });
+	});
+});

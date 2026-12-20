@@ -1,0 +1,10 @@
+import type { {{Names}}Module } from '@starter/core';
+import { route } from '../routes.ts';
+
+export const {{names}}Routes = ({{names}}: {{Names}}Module) => [
+	route('post', '/api/{{path}}', {{names}}.create, { status: 201 }),
+	route('get', '/api/{{path}}', {{names}}.list),
+	route('get', '/api/{{path}}/:{{name}}Id', {{names}}.get),
+	route('put', '/api/{{path}}/:{{name}}Id', {{names}}.update),
+	route('delete', '/api/{{path}}/:{{name}}Id', {{names}}.remove),
+];

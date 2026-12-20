@@ -1,0 +1,12 @@
+{
+	"validation": "Beberapa isian tidak valid.",
+	"unauthorized": "Silakan masuk untuk melanjutkan.",
+	"forbidden": "Anda tidak diizinkan melakukan itu.",
+	"not_found": "Tidak ditemukan.",
+	"conflict": "Bertentangan dengan keadaan saat ini.",
+	"rate_limited": "Terlalu banyak permintaan. Coba lagi sebentar.",
+	"unsupported_media_type": "Kirim isi permintaan sebagai application/json.",
+	"body_too_large": "Isi permintaan terlalu besar.",
+	"timeout": "Permintaan terlalu lama.",
+	"internal": "Terjadi kesalahan di server kami."
+}

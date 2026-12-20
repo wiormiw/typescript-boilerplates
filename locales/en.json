@@ -1,0 +1,12 @@
+{
+	"validation": "Some fields are not valid.",
+	"unauthorized": "Sign in to continue.",
+	"forbidden": "You are not allowed to do that.",
+	"not_found": "Not found.",
+	"conflict": "That conflicts with the current state.",
+	"rate_limited": "Too many requests. Try again shortly.",
+	"body_too_large": "The request body is too large.",
+	"unsupported_media_type": "Send the body as application/json.",
+	"timeout": "The request took too long.",
+	"internal": "Something went wrong on our side."
+}

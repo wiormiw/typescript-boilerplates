@@ -1,0 +1,12 @@
+{
+	"name": "@starter/core",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"dependencies": {
+		"@starter/lib": "workspace:*",
+		"valibot": "1.6.0"
+	}
+}

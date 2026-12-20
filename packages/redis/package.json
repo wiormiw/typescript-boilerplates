@@ -1,0 +1,12 @@
+{
+	"name": "@starter/redis",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"dependencies": {
+		"@starter/core": "workspace:*",
+		"@starter/lib": "workspace:*"
+	}
+}

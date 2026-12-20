@@ -1,0 +1,14 @@
+{
+	"name": "@starter/auth",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"dependencies": {
+		"@starter/core": "workspace:*",
+		"@starter/lib": "workspace:*",
+		"@starter/postgres": "workspace:*",
+		"better-auth": "^1.7.31"
+	}
+}

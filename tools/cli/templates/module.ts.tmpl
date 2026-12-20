@@ -1,0 +1,74 @@
+import { err, ok } from '@starter/lib/result';
+import * as v from 'valibot';
+import { notFound, type NotFound } from '../kernel/errors.ts';
+import type { Instrumentation, IntegrationEvent, Scope } from '../kernel/ports.ts';
+import { Page, uuid, type PageRequest } from '../kernel/schemas.ts';
+import type { UserId } from '../kernel/types.ts';
+import { operations, type UseCase } from '../kernel/use-case.ts';
+
+export interface {{Name}}Fields {
+{{tsFields}}
+}
+
+export interface {{Name}} extends {{Name}}Fields {
+	readonly id: string;
+	readonly ownerId: UserId;
+}
+
+export interface {{Name}}Store {
+	/** Saves the {{name}} and its event in one transaction. */
+	add({{name}}: {{Name}}, event: IntegrationEvent, scope: Scope): Promise<void>;
+	find(id: string, scope: Scope): Promise<{{Name}} | undefined>;
+	page(request: PageRequest, scope: Scope): Promise<{{Name}}[]>;
+	/** False when there is no such {{name}}. */
+	update(id: string, fields: {{Name}}Fields, scope: Scope): Promise<boolean>;
+	remove(id: string, scope: Scope): Promise<boolean>;
+}
+
+const fields = {
+{{schemaFields}}
+};
+
+export const Create{{Name}} = v.strictObject(fields);
+export const Update{{Name}} = v.strictObject({ {{name}}Id: uuid, ...fields });
+export const {{Name}}Id = v.strictObject({ {{name}}Id: uuid });
+
+export type {{Names}}Module = ReturnType<typeof create{{Names}}Module>;
+
+export function create{{Names}}Module(deps: {
+	store: {{Name}}Store;
+	newId: () => string;
+	instrumentation: Instrumentation;
+}) {
+	const { store, newId } = deps;
+	const { guarded } = operations('{{names}}', deps.instrumentation);
+	const missing = () => err(notFound('{{snake}}'));
+
+	const create: UseCase<v.InferOutput<typeof Create{{Name}}>, { id: string }> = async (input, context) => {
+		const {{name}} = { id: newId(), ownerId: context.userId, ...input };
+		const event = { type: '{{path}}.{{snake}}_created.v1', payload: { id: {{name}}.id, ownerId: context.userId } };
+		await store.add({{name}}, event, context);
+		return ok({ id: {{name}}.id });
+	};
+
+	const get: UseCase<v.InferOutput<typeof {{Name}}Id>, {{Name}}, NotFound> = async (input, context) => {
+		const found = await store.find(input.{{name}}Id, context);
+		return found ? ok(found) : missing();
+	};
+
+	const list: UseCase<PageRequest, {{Name}}[]> = async (request, context) => ok(await store.page(request, context));
+
+	const update: UseCase<v.InferOutput<typeof Update{{Name}}>, void, NotFound> = async ({ {{name}}Id, ...changes }, context) =>
+		(await store.update({{name}}Id, changes, context)) ? ok(undefined) : missing();
+
+	const remove: UseCase<v.InferOutput<typeof {{Name}}Id>, void, NotFound> = async (input, context) =>
+		(await store.remove(input.{{name}}Id, context)) ? ok(undefined) : missing();
+
+	return {
+		create: guarded('create', '{{path}}:write', Create{{Name}}, create),
+		get: guarded('get', '{{path}}:read', {{Name}}Id, get),
+		list: guarded('list', '{{path}}:read', Page, list),
+		update: guarded('update', '{{path}}:write', Update{{Name}}, update),
+		remove: guarded('remove', '{{path}}:write', {{Name}}Id, remove),
+	};
+}

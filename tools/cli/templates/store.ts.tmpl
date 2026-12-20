@@ -1,0 +1,37 @@
+import type { {{Name}}, {{Name}}Store, UserId } from '@starter/core';
+import { desc, eq } from 'drizzle-orm';
+import { {{columnImports}} } from 'drizzle-orm/pg-core';
+import { inTenant, publisher, type Database } from '../database.ts';
+
+const table = pgTable('{{table}}', {
+	id: uuid('id').primaryKey(),
+	tenantId: uuid('tenant_id').notNull(),
+	ownerId: uuid('owner_id').notNull(),
+{{columns}}
+	createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+const columns = { id: table.id, ownerId: table.ownerId, {{selection}} };
+const toModel = <T extends { ownerId: string }>(row: T) => ({ ...row, ownerId: row.ownerId as UserId });
+
+export const {{name}}Store = (db: Database): {{Name}}Store => ({
+	add: ({{name}}, event, scope) =>
+		inTenant(db, scope, async (tx) => {
+			await tx.insert(table).values({ ...{{name}}, tenantId: scope.tenantId });
+			await publisher(tx, scope)([event]);
+		}),
+	find: (id, scope) =>
+		inTenant(db, scope, async (tx): Promise<{{Name}} | undefined> => {
+			const [row] = await tx.select(columns).from(table).where(eq(table.id, id));
+			return row && toModel(row);
+		}),
+	page: ({ page, pageSize }, scope) =>
+		inTenant(db, scope, async (tx) => {
+			const rows = await tx.select(columns).from(table).orderBy(desc(table.createdAt), table.id).limit(pageSize).offset((page - 1) * pageSize);
+			return rows.map(toModel);
+		}),
+	update: (id, fields, scope) =>
+		inTenant(db, scope, async (tx) => (await tx.update(table).set(fields).where(eq(table.id, id)).returning({ id: table.id })).length > 0),
+	remove: (id, scope) =>
+		inTenant(db, scope, async (tx) => (await tx.delete(table).where(eq(table.id, id)).returning({ id: table.id })).length > 0),
+});

@@ -1,0 +1,10 @@
+create table "{{table}}" (
+	id uuid primary key,
+	tenant_id uuid not null,
+	owner_id uuid not null,
+{{sqlColumns}}
+	created_at timestamptz not null default now()
+);
+create index on "{{table}}" (tenant_id, created_at desc, id);
+select protect('{{table}}');
+select audited('{{table}}');

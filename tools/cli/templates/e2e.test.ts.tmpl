@@ -1,0 +1,23 @@
+import { expect, it } from 'vitest';
+import { suite } from './harness.ts';
+
+suite('{{path}}', ({ call, newTenant }) => {
+	const tenant = async () => (await newTenant()).token;
+
+	it('creates, reads, updates and deletes, only within its tenant', async () => {
+		const [mine, theirs] = [await tenant(), await tenant()];
+		const created = await call(mine, 'POST', '/api/{{path}}', {{sample}});
+		expect(created.status).toBe(201);
+		const url = `/api/{{path}}/${created.body.id}`;
+
+		expect((await call(mine, 'GET', url)).body).toMatchObject({{sample}});
+		expect((await call(theirs, 'GET', url)).status).toBe(404);
+		expect((await call(theirs, 'PUT', url, {{changed}})).status).toBe(404);
+		expect((await call(theirs, 'DELETE', url)).status).toBe(404);
+
+		expect((await call(mine, 'PUT', url, {{changed}})).status).toBe(204);
+		expect((await call(mine, 'GET', '/api/{{path}}')).body).toMatchObject([{{changed}}]);
+		expect((await call(mine, 'DELETE', url)).status).toBe(204);
+		expect((await call(mine, 'GET', '/api/{{path}}')).body).toEqual([]);
+	});
+});

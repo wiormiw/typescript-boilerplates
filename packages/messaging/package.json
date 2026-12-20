@@ -1,0 +1,14 @@
+{
+	"name": "@starter/messaging",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"dependencies": {
+		"@platformatic/kafka": "^2.23.0",
+		"@starter/core": "workspace:*",
+		"@starter/lib": "workspace:*",
+		"amqplib": "^2.4.4"
+	}
+}

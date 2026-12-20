@@ -1,0 +1,13 @@
+{
+	"name": "@starter/bun",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"@hono/bun": "^1.0.2",
+		"@opentelemetry/api": "~1.10.0",
+		"@starter/postgres": "workspace:*",
+		"@starter/server": "workspace:*",
+		"amqplib": "^2.4.4",
+		"drizzle-orm": "0.45.4"
+	}
+}

@@ -1,0 +1,8 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+# protobufjs only checks its version on install; nothing needs building.
+allowBuilds:
+  protobufjs: false
+minimumReleaseAgeExclude:
+  - hono-openapi@1.6.1

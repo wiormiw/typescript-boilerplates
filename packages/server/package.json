@@ -1,0 +1,22 @@
+{
+	"name": "@starter/server",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"dependencies": {
+		"@opentelemetry/api": "~1.10.0",
+		"@starter/auth": "workspace:*",
+		"@starter/core": "workspace:*",
+		"@starter/http": "workspace:*",
+		"@starter/lib": "workspace:*",
+		"@starter/messaging": "workspace:*",
+		"@starter/postgres": "workspace:*",
+		"@starter/redis": "workspace:*",
+		"@starter/system": "workspace:*",
+		"amqplib": "^2.4.4",
+		"drizzle-orm": "0.45.4",
+		"valibot": "1.6.0"
+	}
+}
