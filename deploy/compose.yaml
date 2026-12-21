@@ -1,7 +1,60 @@
 # Loopback ports only. `docker compose -f deploy/compose.yaml up -d --wait` starts what the app needs;
 # add `--profile observability` for Grafana on http://127.0.0.1:4730.
 name: starter
+
+# <feature:node>
+# The app itself, opt in with `--profile app` (pnpm app:up): migrations once, then the API and the worker as
+# separate containers from one image, so a job backlog never slows requests. Scale jobs with
+# `--scale worker=3`: workers claim with SKIP LOCKED and never take the same job.
+# Local secrets only; production gets real ones from its secret store.
+x-app: &app
+  profiles: [app]
+  build: { context: .., dockerfile: apps/node/Dockerfile }
+  environment: &app-env
+    NODE_ENV: development
+    DATABASE_URL: postgres://app:app@postgres:5432/starter
+    DATABASE_WORKER_URL: postgres://worker:worker@postgres:5432/starter
+    REDIS_URL: redis://valkey:6379
+    AMQP_URL: amqp://rabbitmq:5672
+    AUTH_SECRET: change-me-change-me-change-me-change-me
+    ENCRYPTION_KEY: change-me-change-me-change-me-change-me
+    # <feature:billing>
+    PAYMENT_WEBHOOK_SECRET: change-me-change-me-change-me-change-me
+    # </feature>
+    API_DOCS: 'true'
+  # <feature:files>
+  # Shared, so a file the API stored is there for whichever container reads it next.
+  volumes: ['files:/app/.data']
+  # </feature>
+  healthcheck:
+    test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:4700/health/ready']
+    interval: 3s
+    retries: 40
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    valkey: { condition: service_healthy }
+    rabbitmq: { condition: service_healthy }
+# </feature>
+
 services:
+  # <feature:node>
+  migrate:
+    profiles: [app]
+    build: { context: .., dockerfile: apps/node/Dockerfile }
+    command: ['node', 'scripts/migrate.ts']
+    environment:
+      NODE_ENV: development
+      DATABASE_MIGRATION_URL: postgres://postgres:owner@postgres:5432/starter
+    depends_on: { postgres: { condition: service_healthy } }
+  api:
+    <<: *app
+    environment: { <<: *app-env, ROLE: api }
+    ports: ['127.0.0.1:4700:4700']
+  # Still listens on 4700, for its health check only: not published, and no API traffic goes to it.
+  worker:
+    <<: *app
+    environment: { <<: *app-env, ROLE: worker }
+  # </feature>
   postgres:
     image: postgres:18-alpine
     environment: { POSTGRES_PASSWORD: owner, POSTGRES_DB: starter }
@@ -85,3 +138,6 @@ services:
     ports: ['127.0.0.1:4730:3000']
 volumes:
   pgdata:
+  # <feature:node+files>
+  files:
+  # </feature>

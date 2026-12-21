@@ -32,6 +32,13 @@ pnpm obs:up          # Grafana on http://127.0.0.1:4730
 pnpm kafka:up        # optional: Kafka on 127.0.0.1:4792; set KAFKA_BROKERS instead of AMQP_URL
 ```
 
+<!-- <feature:node> -->
+
+In containers, as production runs it: `pnpm app:up` builds `apps/node/Dockerfile`, migrates, then starts the
+API (http://127.0.0.1:4700) and the worker as separate containers (`ROLE=api`, `ROLE=worker`). More workers:
+add `--scale worker=3`. Stop dev servers first: they use the same port and queues.
+<!-- </feature> -->
+
 API description: `GET /openapi.json`, browsable at `GET /docs`. The sign-in endpoints (better-auth) are at `GET /auth/reference`. All three are served only with `API_DOCS=true`.
 
 **Lost in the files? Start at [docs/map.md](docs/map.md).** Signing in, 2FA, one-time codes, Google, and OAuth2 vs OIDC in plain words: [docs/auth.md](docs/auth.md). How several instances behave (cache, realtime, broker): [docs/several-pods.md](docs/several-pods.md).
